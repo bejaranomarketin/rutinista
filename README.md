@@ -22,4 +22,8 @@ Tu rutina de piel, cada día, sin pensar.
 - Es un prototipo. Rutinista orienta, no diagnostica: si algo te preocupa, ve al dermatólogo.
 - Tus datos se guardan solo en tu móvil, en este navegador.
 - Los precios son orientativos y el pago de Plus es de mentira.
-- En esta versión no están las funciones con IA: el análisis con foto y la búsqueda con la dermatóloga.
+- Las funciones con IA (el análisis con foto, «¿Me va?» con foto y «Que lo busque la dermatóloga») se activan cuando el puente con Claude está conectado. Cada persona tiene un máximo de análisis al día.
+
+## El puente con Claude
+
+La carpeta `puente/` tiene el código del puente: un Cloudflare Worker que guarda la clave de la API de Claude en secreto, pone límites de uso y guarda el catálogo compartido. La clave nunca está en este repositorio ni en la app.

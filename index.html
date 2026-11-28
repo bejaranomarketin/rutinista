@@ -483,6 +483,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // Dentro del visor de Claude existe window.claude; en GitHub no.
 const HOSTED = !!(window.claude && typeof window.claude.use === 'function');
+const CAN_AI = HOSTED || !!window.RUTINISTA_BRIDGE;
 const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const IS_STANDALONE = (() => { try { return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) { return false; } })();
 let INSTALL_PROMPT = null;
@@ -2007,14 +2008,14 @@ function scrShelf() {
     const r = search(q);
     r.forEach(p => res.append(productRow(p, addBtn(p), { sub: (CATS[p.c] || CATS.otro).n + (p.p ? ' · ' + eur(p.p) : '') })));
     if (!r.length) res.append(h('p', { class: 'mut' }, 'No lo encuentro en el catálogo.'));
-    if (AI.sample) res.append(h('button', { type: 'button', class: 'lnk', onclick: e => aiFind(q, e.currentTarget, p => { addOwnedLocal(p); }) }, r.length ? '¿No es ninguno? Que lo busque la dermatóloga' : 'Que lo busque la dermatóloga'));
+    if (aiOn()) res.append(h('button', { type: 'button', class: 'lnk', onclick: e => aiFind(q, e.currentTarget, p => { addOwnedLocal(p); go('shelf', { instant: true }); }) }, r.length ? '¿No es ninguno? Que lo busque la dermatóloga' : 'Que lo busque la dermatóloga'));
   };
   const addOwnedLocal = p => { if (!S.owned.includes(p.id)) S.owned.push(p.id); save(); paintTray(); doSearch(lastQ); };
   const photo = h('div', { class: 'aislot' });
   onAI(() => photo.replaceChildren(AI.canImages ? btn([icon('camera'), 'Añadir con foto'], () => photoFlow('shelf', p => { addOwnedLocal(p); go('shelf', { instant: true }); }), 'line') : HOSTED ? h('p', { class: 'fine' }, 'En esta vista no puedo leer fotos: búscalos por nombre.') : ''));
   const scr = h('div', null,
     h('div', { class: 'top' }, iconBtn('back', 'Atrás', () => go('summary', { back: true }), 'glass'), h('span')),
-    h('h1', null, 'Enséñame tu neceser'), h('p', { class: 'mut' }, HOSTED ? 'Busca lo que usas, o hazle una foto. Con lo de la cara basta.' : 'Busca lo que usas por marca, nombre o ingrediente. Con lo de la cara basta.'),
+    h('h1', null, 'Enséñame tu neceser'), h('p', { class: 'mut' }, CAN_AI ? 'Busca lo que usas, o hazle una foto. Con lo de la cara basta.' : 'Busca lo que usas por marca, nombre o ingrediente. Con lo de la cara basta.'),
     searchBox(doSearch), photo, res, cnt, tray, h('div', { class: 'sticky-cta' }, cta));
   paintTray(); doSearch('');
   return scr;
@@ -2624,20 +2625,20 @@ function plusSheet(q0 = '') {
       const r = search(q, 6);
       r.forEach(p => res.append(productRow(p, h('div', { class: 'prow-r' }, S.owned.includes(p.id) ? h('span', { class: 'added' }, icon('check', 'ic sm'), 'Lo tienes') : btn('Añadir', () => { close(); addFromCatalog(p); }, 'soft sm')), { sub: (CATS[p.c] || CATS.otro).n + (p.p ? ' · ' + eur(p.p) : ''), onOpen: () => { close(); productSheet(p.id); } })));
       if (!r.length) res.append(h('p', { class: 'mut' }, 'No lo encuentro en el catálogo.'));
-      if (AI.sample) res.append(h('button', { type: 'button', class: 'lnk', onclick: e => { close(); aiFind(q, e.currentTarget, p => { addFromCatalog(p); }); } }, r.length ? '¿No es ninguno? Que lo busque la dermatóloga' : 'Que lo busque la dermatóloga'));
+      if (aiOn()) res.append(h('button', { type: 'button', class: 'lnk', onclick: e => { close(); aiFind(q, e.currentTarget, p => { go('app', { instant: true }); addFromCatalog(p); }); } }, r.length ? '¿No es ninguno? Que lo busque la dermatóloga' : 'Que lo busque la dermatóloga'));
     };
     const inp = sb.querySelector('input'); if (q0) { inp.value = q0; setTimeout(() => paint(q0), 0); }
     const photoSlot = h('div', { class: 'bigbtn off' }, icon('camera'), h('b', null, 'Añadir con foto'), h('span', null, 'Cargando…'));
-    onAI(() => photoSlot.replaceWith(AI.canImages ? h('button', { type: 'button', class: 'bigbtn', onclick: () => { close(); photoFlow('add', p => { addFromCatalog(p); go('app', { instant: true }); }); } }, icon('camera'), h('b', null, 'Añadir con foto'), h('span', null, 'La que tengas a mano')) : h('div', { class: 'bigbtn off' }, icon('camera'), h('b', null, 'Añadir con foto'), h('span', null, 'No disponible en esta vista'))));
+    onAI(() => photoSlot.replaceWith(AI.canImages ? h('button', { type: 'button', class: 'bigbtn', onclick: () => { close(); photoFlow('add', p => { go('app', { instant: true }); addFromCatalog(p); }); } }, icon('camera'), h('b', null, 'Añadir con foto'), h('span', null, 'La que tengas a mano')) : h('div', { class: 'bigbtn off' }, icon('camera'), h('b', null, 'Añadir con foto'), h('span', null, 'No disponible en esta vista'))));
     return h('div', null, h('h2', null, 'Añadir'), sb, res,
-      h('div', { class: HOSTED ? 'grid2 mt' : 'stack mt' }, HOSTED ? photoSlot : null,
+      h('div', { class: CAN_AI ? 'grid2 mt' : 'stack mt' }, CAN_AI ? photoSlot : null,
         h('button', { type: 'button', class: 'bigbtn g', onclick: e => { close(); show(() => scrMeVaStart(), { voice: true, from: e.currentTarget }); } }, icon('spark'), h('b', null, '¿Me va?'), h('span', null, 'Analízalo en la tienda'))));
   });
 }
 
 // ---- ¿Me va? ----
 function scrMeVaStart() {
-  const say = typed('h1', 'say', HOSTED ? 'Hazle una foto al producto en la tienda. Si puedes, también a la lista de ingredientes.' : 'Busca el producto y te cuento para qué sirve, si es seguro para ti y si te va.');
+  const say = typed('h1', 'say', CAN_AI ? 'Hazle una foto al producto en la tienda. Si puedes, también a la lista de ingredientes.' : 'Busca el producto y te cuento para qué sirve, si es seguro para ti y si te va.');
   const access = meVaAccess();
   return h('div', { class: 'v-center' },
     h('div', { class: 'top' }, iconBtn('close', 'Salir', () => go('app', { back: true }), 'glass'), h('div', { class: 'eyebrow' }, '¿Me va?')),
@@ -2645,8 +2646,8 @@ function scrMeVaStart() {
       h('ul', { class: 'vnotes' }, h('li', null, 'Gratis: qué es, para qué sirve, lo bueno y lo malo, si es seguro para ti y dónde comprarlo.'), h('li', null, 'Con Plus: si te va a ti, con tu piel y tu rutina, y cómo encaja.')),
       h('p', { class: 'fine' }, plusOn() ? 'Tienes Plus activo.' : S.plus.freeLeft > 0 ? `Te ${S.plus.freeLeft === 1 ? 'queda 1 análisis personalizado' : 'quedan ' + S.plus.freeLeft + ' análisis personalizados'} gratis.` : 'Ya has usado tus 3 análisis personalizados gratis.')),
     h('div', { class: 'stack' },
-      !HOSTED ? null : (() => { const slot = h('p', { class: 'fine center' }, 'Preparando la cámara…'); onAI(() => slot.replaceWith(AI.canImages ? btn([icon('camera'), 'Hacer la foto'], () => photoFlow('meva', p => openMeVa(p, true)), 'white') : h('p', { class: 'fine center' }, 'En esta vista no puedo leer fotos: búscalo por nombre.'))); return slot; })(),
-      btn(HOSTED ? 'Buscarlo por nombre' : 'Buscar el producto', () => openSheet(close => { const res = h('div', { class: 'results' }); const sb = searchBox(q => { res.innerHTML = ''; search(q, 6).forEach(p => res.append(productRow(p, btn('Analizar', () => { close(); openMeVa(p, true); }, 'soft sm'), { sub: (CATS[p.c] || CATS.otro).n, onOpen: () => { close(); openMeVa(p, true); } }))); }); return h('div', null, h('h2', null, '¿Qué producto es?'), sb, res); }), HOSTED ? 'line on-voice' : 'white'),
+      !CAN_AI ? null : (() => { const slot = h('p', { class: 'fine center' }, 'Preparando la cámara…'); onAI(() => slot.replaceWith(AI.canImages ? btn([icon('camera'), 'Hacer la foto'], () => photoFlow('meva', p => openMeVa(p, true)), 'white') : h('p', { class: 'fine center' }, 'En esta vista no puedo leer fotos: búscalo por nombre.'))); return slot; })(),
+      btn(CAN_AI ? 'Buscarlo por nombre' : 'Buscar el producto', () => openSheet(close => { const res = h('div', { class: 'results' }); const sb = searchBox(q => { res.innerHTML = ''; search(q, 6).forEach(p => res.append(productRow(p, btn('Analizar', () => { close(); openMeVa(p, true); }, 'soft sm'), { sub: (CATS[p.c] || CATS.otro).n, onOpen: () => { close(); openMeVa(p, true); } }))); }); return h('div', null, h('h2', null, '¿Qué producto es?'), sb, res); }), CAN_AI ? 'line on-voice' : 'white'),
       access === 'locked' && S.plus.gifts ? btn('Usar mi semana de Plus regalada', () => { useGift(); go('app', { instant: true }); show(() => scrMeVaStart(), { voice: true }); }, 'line on-voice') : null));
 }
 const meVaAccess = () => plusOn() ? 'plus' : S.plus.freeLeft > 0 ? 'free' : 'locked';
@@ -2869,12 +2870,21 @@ function exitDemo() {
 }
 
 // ===== Capacidades: Claude (fotos y búsqueda), catálogo compartido y voz =====
-const AI = { sample: null, limits: null, canImages: false, ready: false, db: null, user: null, tts: null, canWrite: null };
+const AI = { sample: null, limits: null, canImages: false, ready: false, db: null, user: null, tts: null, canWrite: null, bridge: false };
+// Fuera de Claude (GitHub), la IA va por el puente de Cloudflare con la clave del dueño.
+const BRIDGE = String(window.RUTINISTA_BRIDGE || '').replace(/\/+$/, '');
+const aiOn = () => !!(AI.sample || AI.bridge);
 const AI_WAIT = [];
 const TMP = new Map(); // productos vistos con «¿Me va?» que aún no están en tu neceser
 function onAI(fn) { if (AI.ready) setTimeout(() => { try { fn(); } catch (e) { /* nada */ } }, 0); else AI_WAIT.push(fn); }
 const cap = name => { try { return (window.claude && typeof window.claude.use === 'function') ? Promise.resolve(window.claude.use(name)).catch(() => null) : Promise.resolve(null); } catch (e) { return Promise.resolve(null); } };
 async function initCaps() {
+  if (!HOSTED && BRIDGE) {
+    AI.bridge = true; AI.canImages = true; AI.canWrite = true; AI.ready = true;
+    bridgeCatalog();
+    AI_WAIT.splice(0).forEach(fn => { try { fn(); } catch (e) { /* nada */ } });
+    return;
+  }
   const [s, d, u, t] = await Promise.all([cap('sample'), cap('db'), cap('user'), cap('tts')]);
   AI.sample = s || null; AI.db = d || null; AI.user = u || null; AI.tts = t || null;
   if (AI.sample) { try { AI.limits = await AI.sample.limits(); } catch (e) { AI.limits = null; } }
@@ -2909,9 +2919,14 @@ const AI_ERR = {
   not_granted: 'Sin tu permiso no puedo analizarlo. Puedes buscarlo por nombre.', sampling_disabled: 'En esta cuenta no puedo usar Claude. Búscalo por nombre.',
   rate_limited: 'Ahora mismo no puedo analizar más. Prueba dentro de un rato.', image_rejected: 'No puedo leer esta foto. Prueba con otra, con buena luz.',
   images_unavailable: 'En esta vista no puedo leer fotos. Búscalo por nombre.', refused: 'No he podido analizarlo. Prueba con otra foto.',
-  invalid_json: 'No lo he leído bien. ¿Probamos otra vez?', empty_completion: 'No lo he leído bien. ¿Probamos otra vez?', session_expired: 'Tienes que volver a iniciar sesión en Claude.'
+  invalid_json: 'No lo he leído bien. ¿Probamos otra vez?', empty_completion: 'No lo he leído bien. ¿Probamos otra vez?', session_expired: 'Tienes que volver a iniciar sesión en Claude.',
+  limite: 'Has llegado al máximo de análisis de hoy. Mañana puedes seguir.', limite_total: 'Hoy ya se han hecho muchos análisis entre todos. Prueba mañana.',
+  saldo: 'La IA está en pausa: se ha acabado el saldo. Puedes buscarlo por nombre.', ocupado: 'Claude está muy ocupado ahora mismo. Prueba en un rato.',
+  clave: 'La IA todavía no está bien configurada. Búscalo por nombre.', sin_clave: 'La IA todavía no está bien configurada. Búscalo por nombre.', formato: 'No lo he leído bien. ¿Probamos otra vez?', imagen: 'No puedo leer esta foto. Prueba con otra, con buena luz.'
 };
 const aiErr = e => AI_ERR[e && e.code] || 'Algo ha fallado al analizarlo. Prueba otra vez en un momento.';
+// Errores en los que repetir la foto no sirve de nada (límite del día, sin saldo, sin configurar).
+const AI_STOP = new Set(['limite', 'limite_total', 'saldo', 'clave', 'sin_clave']);
 function cleanAI(j) {
   if (!j || typeof j !== 'object' || Array.isArray(j)) return { found: false };
   const cat = str(j.category, 20).toLowerCase();
@@ -2952,6 +2967,13 @@ function saveCustom(p) {
 }
 
 // ---- Catálogo compartido «Añadido por rutinistas · en revisión» ----
+async function bridgeCatalog() {
+  try {
+    const r = await fetch(BRIDGE + '/catalogo');
+    const j = await r.json();
+    arr(j && j.productos).forEach(x => { const p = fromComm(x && x.id, x); if (p && !CAT.has(p.id)) { COMM.set(p.id, p); _hay.delete(p.id); } });
+  } catch (e) { /* sin catálogo compartido */ }
+}
 function watchCatalog() {
   try {
     AI.db.collection('catalogo').limit(400).onSnapshot(snap => {
@@ -2969,7 +2991,11 @@ function fromComm(id, x) {
   return p;
 }
 async function shareToCatalog(p) {
-  if (!AI.db || AI.canWrite === false || !p || !p.custom || DEMO) return false;
+  if (!p || !p.custom || DEMO) return false;
+  if (AI.bridge) {
+    try { const r = await fetch(BRIDGE + '/catalogo', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: p.id, b: p.b, n: p.n, c: p.c, a: p.a, f: p.f || '', lvl: p.lvl || 1, spf: p.spf || 0, mild: p.mild ? 1 : 0 }) }); return r.ok; } catch (e) { return false; }
+  }
+  if (!AI.db || AI.canWrite === false) return false;
   try { await AI.db.collection('catalogo').doc(p.id).set({ b: p.b, n: p.n, c: p.c, a: p.a, f: p.f || '', lvl: p.lvl || 1, spf: p.spf || 0, mild: p.mild ? 1 : 0, review: true, at: tk() }); return true; }
   catch (e) { if (e && e.code === 'invalid_argument') AI.canWrite = false; return false; }
 }
@@ -2988,24 +3014,54 @@ function thinkingScreen(mode, imgFile, onCancel) {
   (async () => { let k = 0; while (scr.isConnected && !scr.dataset.done) { await typeInto(line, ph[k % ph.length], { speed: 22, skip: line }); await sleep(1200); k++; } })();
   return scr;
 }
-function errorScreen(mode, msg) {
+function errorScreen(mode, msg, retry = true) {
   show(() => h('div', { class: 'v-center' },
     h('div', { class: 'top' }, iconBtn('close', 'Salir', () => backTo(mode), 'glass'), h('span')),
     h('div', { class: 'grow' }, mark('lg on-voice'), h('h1', { class: 'say' }, msg)),
-    h('div', { class: 'stack' }, AI.canImages ? btn('Probar otra foto', () => photoFlow(mode, mode === 'meva' ? (p => openMeVa(p, true)) : null), 'white') : null,
+    h('div', { class: 'stack' }, AI.canImages && retry ? btn('Probar otra foto', () => photoFlow(mode, mode === 'meva' ? (p => openMeVa(p, true)) : null), 'white') : null,
       btn('Buscarlo por nombre', () => { backTo(mode); setTimeout(() => mode === 'shelf' ? null : plusSheet(), 450); }, 'line on-voice'))), { voice: true });
 }
+function prepImage(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file); const img = new Image();
+    img.onload = () => {
+      const max = 1280; const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.max(1, Math.round(img.naturalWidth * k)), hh = Math.max(1, Math.round(img.naturalHeight * k));
+      const c = document.createElement('canvas'); c.width = w; c.height = hh;
+      c.getContext('2d').drawImage(img, 0, 0, w, hh); URL.revokeObjectURL(url);
+      res({ type: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.85).split(',')[1] });
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); rej({ code: 'image_rejected' }); };
+    img.src = url;
+  });
+}
+async function bridgeCall(body, signal) {
+  let r;
+  try { r = await fetch(BRIDGE + '/analizar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal }); }
+  catch (e) { throw { code: e && e.name === 'AbortError' ? 'cancelled' : 'upstream_error' }; }
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j || !j.resultado) throw { code: (j && j.error) || 'upstream_error' };
+  return j.resultado;
+}
+async function aiPhotoJSON(files, signal) {
+  if (AI.bridge) { const imgs = await Promise.all(files.map(prepImage)); if (signal && signal.aborted) throw { code: 'cancelled' }; return bridgeCall({ modo: 'foto', imagenes: imgs }, signal); }
+  return AI.sample.json(PHOTO_PROMPT(files.length), { images: files, signal, modelTier: 'default' });
+}
+function aiTextJSON(q, signal) {
+  if (AI.bridge) return bridgeCall({ modo: 'texto', q: String(q).slice(0, 120) }, signal);
+  return AI.sample.json(TEXT_PROMPT(q), { signal, modelTier: 'default' });
+}
 function analyzeFlow(mode, files, onDone) {
-  if (!AI.sample || !AI.canImages) { errorScreen(mode, AI_ERR.images_unavailable); return; }
+  if (!aiOn() || !AI.canImages) { errorScreen(mode, AI_ERR.images_unavailable); return; }
   const ctl = new AbortController();
   const scr = thinkingScreen(mode, files[0], () => { ctl.abort(); backTo(mode); });
-  AI.sample.json(PHOTO_PROMPT(files.length), { images: files, signal: ctl.signal, modelTier: 'default' }).then(j => {
+  aiPhotoJSON(files, ctl.signal).then(j => {
     scr.dataset.done = '1'; if (!scr.isConnected) return;
     const r = cleanAI(j);
     if (!r.found) { errorScreen(mode, 'No consigo ver qué producto es. Prueba con otra foto, de frente y con buena luz.'); return; }
     if (r.needsIngredients && files.length === 1) { askIngredients(mode, files, r, onDone); return; }
     finishFound(mode, r, onDone);
-  }, e => { scr.dataset.done = '1'; if (e && e.code === 'cancelled') return; if (scr.isConnected) errorScreen(mode, aiErr(e)); });
+  }, e => { scr.dataset.done = '1'; if (e && e.code === 'cancelled') return; if (scr.isConnected) errorScreen(mode, aiErr(e), !AI_STOP.has(e && e.code)); });
 }
 function askIngredients(mode, files, r, onDone) {
   show(() => h('div', { class: 'v-center' },
@@ -3035,16 +3091,16 @@ function scrIsThis(p, r, mode, onDone) {
 }
 // ---- «Que lo busque la dermatóloga» (por nombre) ----
 function aiFind(q, from, onDone) {
-  if (!AI.sample) return;
+  if (!aiOn()) return;
   const mode = S.stage === 'shelf' ? 'shelf' : 'add';
   const ctl = new AbortController();
   const scr = thinkingScreen(mode, null, () => { ctl.abort(); backTo(mode); });
-  AI.sample.json(TEXT_PROMPT(q), { signal: ctl.signal, modelTier: 'default' }).then(j => {
+  aiTextJSON(q, ctl.signal).then(j => {
     scr.dataset.done = '1'; if (!scr.isConnected) return;
     const r = cleanAI(j);
     if (!r.found) { errorScreen(mode, `No sé qué producto es «${String(q).slice(0, 40)}». Prueba con la marca y el nombre, o con una foto.`); return; }
     finishFound(mode, r, onDone);
-  }, e => { scr.dataset.done = '1'; if (e && e.code === 'cancelled') return; if (scr.isConnected) errorScreen(mode, aiErr(e)); });
+  }, e => { scr.dataset.done = '1'; if (e && e.code === 'cancelled') return; if (scr.isConnected) errorScreen(mode, aiErr(e), !AI_STOP.has(e && e.code)); });
 }
 
 // ---- Voz para «Hazla conmigo» ----
