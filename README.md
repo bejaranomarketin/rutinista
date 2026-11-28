@@ -27,3 +27,5 @@ Tu rutina de piel, cada día, sin pensar.
 ## El puente con Claude
 
 La carpeta `puente/` tiene el código del puente: un Cloudflare Worker que guarda la clave de la API de Claude en secreto, pone límites de uso y guarda el catálogo compartido. La clave nunca está en este repositorio ni en la app.
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/bejaranomarketin/rutinista/tree/main/puente)

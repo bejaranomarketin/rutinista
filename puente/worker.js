@@ -1,10 +1,11 @@
 // Rutinista · puente entre la app y Claude (Cloudflare Worker)
 //
-// Lo que necesita en Cloudflare (Settings → Variables and Secrets / Bindings):
-//   ANTHROPIC_API_KEY  (secreto)  tu clave de la API de Claude. Nunca va en el código.
-//   KV                 (binding)  un espacio KV para el catálogo compartido y los límites diarios.
-// Opcionales: ORIGEN (webs que pueden usarlo, separadas por comas), LIMITE_DIA (análisis por persona y día, 20),
-//   LIMITE_TOTAL (análisis al día entre todos, 150), MODELO (claude-sonnet-5-5), WORKSPACE_ID (solo si la clave no es de un espacio de trabajo).
+// Se instala con el botón «Deploy to Cloudflare» del README de esta carpeta. Al desplegar, Cloudflare pide:
+//   ANTHROPIC_API_KEY  (secreto)  tu clave de la API de Claude. Nunca va en el código ni en el repositorio.
+// y crea solo el espacio KV (binding «KV») para el catálogo compartido y los límites diarios.
+// Opcionales (Settings → Variables and Secrets): ORIGEN (webs que pueden usarlo, separadas por comas),
+//   LIMITE_DIA (análisis por persona y día, 20), LIMITE_TOTAL (análisis al día entre todos, 150),
+//   MODELO (claude-sonnet-5-5), WORKSPACE_ID (solo si la clave no es de un espacio de trabajo).
 //
 // El puente no deja usar Claude para cualquier cosa: las instrucciones están aquí dentro y la app solo manda fotos o un nombre de producto.
 
@@ -77,7 +78,7 @@ async function analizar(req, env, json) {
   const ip = req.headers.get('CF-Connecting-IP') || 'desconocida';
   if (!(await contar(env, 'ip:' + ip, Number(env.LIMITE_DIA) || 20))) return json({ error: 'limite' }, 429);
   if (!(await contar(env, 'total', Number(env.LIMITE_TOTAL) || 150))) return json({ error: 'limite_total' }, 429);
-  const headers = { 'content-type': 'application/json', 'anthropic-version': '2023-06-01', 'authorization': 'Bearer ' + env.ANTHROPIC_API_KEY };
+  const headers = { 'content-type': 'application/json', 'anthropic-version': '2026-10-21', 'authorization': 'Bearer ' + env.ANTHROPIC_API_KEY };
   if (env.WORKSPACE_ID) headers['anthropic-workspace-id'] = env.WORKSPACE_ID;
   const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers, body: JSON.stringify({ model: env.MODELO || MODELO, max_tokens: 900, messages: [{ role: 'user', content }] }) });
   const out = await r.json().catch(() => null);
