@@ -76,8 +76,8 @@ async function analizar(req, env, json) {
     content.push({ type: 'text', text: PROMPT_TEXTO(q) });
   }
   const ip = req.headers.get('CF-Connecting-IP') || 'desconocida';
-  if (!(await contar(env, 'ip:' + ip, Number(env.LIMITE_DIA) || 20))) return json({ error: 'limite' }, 429);
-  if (!(await contar(env, 'total', Number(env.LIMITE_TOTAL) || 150))) return json({ error: 'limite_total' }, 429);
+  const tope = await contar(env, [['ip:' + ip, Number(env.LIMITE_DIA) || 20, 'limite'], ['total', Number(env.LIMITE_TOTAL) || 150, 'limite_total']]);
+  if (tope) return json({ error: tope }, 429);
   const headers = { 'content-type': 'application/json', 'anthropic-version': '2026-10-21', 'authorization': 'Bearer ' + env.ANTHROPIC_API_KEY };
   if (env.WORKSPACE_ID) headers['anthropic-workspace-id'] = env.WORKSPACE_ID;
   const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers, body: JSON.stringify({ model: env.MODELO || MODELO, max_tokens: 900, messages: [{ role: 'user', content }] }) });
@@ -100,9 +100,12 @@ async function anadir(req, env, json) {
   const p = limpiar(await req.json().catch(() => null));
   if (!p) return json({ error: 'peticion' }, 400);
   const ip = req.headers.get('CF-Connecting-IP') || 'desconocida';
-  if (!(await contar(env, 'cat:' + ip, 20))) return json({ error: 'limite' }, 429);
+  const tope = await contar(env, [['cat:' + ip, 20, 'limite']]);
+  if (tope) return json({ error: tope }, 429);
   const lista = (await kvGet(env, 'catalogo')) || [];
-  if (!lista.some(x => x.id === p.id)) { lista.unshift(p); await env.KV.put('catalogo', JSON.stringify(lista.slice(0, 400))); }
+  if (lista.some(x => x.id === p.id)) return json({ ok: true });
+  lista.unshift(p);
+  try { await env.KV.put('catalogo', JSON.stringify(lista.slice(0, 400))); } catch (e) { return json({ error: 'ocupado' }, 503); }
   return json({ ok: true });
 }
 
@@ -117,19 +120,24 @@ function limpiar(x) {
   };
 }
 
-async function contar(env, clave, max) {
-  if (!env.KV) return true;
-  const k = 'n:' + clave + ':' + new Date().toISOString().slice(0, 10);
-  const n = Number(await env.KV.get(k)) || 0;
-  if (n >= max) return false;
-  await env.KV.put(k, String(n + 1), { expirationTtl: 172800 });
-  return true;
+// Cuenta usos del día. Lee todos los contadores y solo suma si ninguno ha llegado a su máximo.
+// Devuelve el código del límite alcanzado, o null si se puede seguir. Si KV falla, deja pasar:
+// el tope de verdad es el saldo prepagado. KV solo admite una escritura por segundo en la misma clave,
+// así que un fallo al guardar el contador no debe romper el análisis.
+async function contar(env, checks) {
+  if (!env.KV) return null;
+  const dia = new Date().toISOString().slice(0, 10);
+  const claves = checks.map(c => 'n:' + c[0] + ':' + dia);
+  let n;
+  try { n = (await Promise.all(claves.map(k => env.KV.get(k)))).map(v => Number(v) || 0); } catch (e) { return null; }
+  for (let i = 0; i < checks.length; i++) if (n[i] >= checks[i][1]) return checks[i][2];
+  await Promise.all(claves.map((k, i) => env.KV.put(k, String(n[i] + 1), { expirationTtl: 172800 }).catch(() => null)));
+  return null;
 }
 
 async function kvGet(env, k) {
   if (!env.KV) return null;
-  const v = await env.KV.get(k);
-  try { return v ? JSON.parse(v) : null; } catch (e) { return null; }
+  try { const v = await env.KV.get(k); return v ? JSON.parse(v) : null; } catch (e) { return null; }
 }
 
 function leerJSON(t) {
