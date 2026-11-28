@@ -2678,6 +2678,7 @@ function scrMeVa(p, consume) {
     h('h3', null, 'Por tu seguridad'),
     h('div', { class: 'card flat' + (safety.length ? ' warn' : '') }, safety.length ? h('ul', { class: 'dots' }, safety.map(x => h('li', null, x))) : h('p', { class: 's' }, 'Nada que te preocupe para tu seguridad.')),
     h('h3', null, 'Lo que lleva'), actChips(p),
+    p.fuente ? h('p', { class: 'fine' }, `Ingredientes sacados de ${p.fuente}.`) : null,
     plusBox,
     h('div', { class: 'stack mt' }, btn('Dónde comprarlo', () => storeSheet(p.id), 'soft')),
     h('p', { class: 'fine center' }, 'Rutinista orienta, no diagnostica.'));
@@ -2940,11 +2941,16 @@ function cleanAI(j) {
     strength: clamp(Math.round(Number(j.strength) || 1), 1, 3), spf: clamp(Math.round(Number(j.spf) || 0), 0, 100),
     que: str(j.que_es, 220), para: str(j.para_que, 220),
     bueno: arr(j.bueno).map(x => str(x, 140)).filter(Boolean).slice(0, 3), malo: arr(j.malo).map(x => str(x, 140)).filter(Boolean).slice(0, 3),
-    conf: clamp(Number(j.confidence) || 0, 0, 1)
+    conf: clamp(Number(j.confidence) || 0, 0, 1), fuente: dominio(j.fuente)
   };
+}
+function dominio(v) {
+  const d = String(v || '').toLowerCase().trim().replace(/^[a-z]+:\/\//, '').replace(/^www\./, '').split(/[\/?#\s]/)[0];
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(d) && d.length <= 60 ? d : '';
 }
 function aiToProduct(r) {
   const p = { id: 'u-' + hash(norm(r.brand + ' ' + r.name)).toString(36), b: r.brand || 'Sin marca', n: r.name || 'Producto sin nombre', c: r.category, s: '', p: null, a: r.actives, f: (r.flags.perfume ? 'p' : '') + (r.flags.alcohol ? 'l' : '') + (r.flags.aceites ? 'e' : ''), lvl: r.strength, spf: r.spf, st: ['am'], tg: [], review: 1, custom: 1, que: r.que, para: r.para, bueno: r.bueno, malo: r.malo };
+  if (r.fuente) p.fuente = r.fuente;
   normalizeCat(p);
   return p;
 }
@@ -3011,8 +3017,14 @@ function thinkingScreen(mode, imgFile, onCancel) {
     h('div', { class: 'top' }, iconBtn('close', 'Cancelar', onCancel, 'glass'), h('div', { class: 'eyebrow' }, mode === 'meva' ? '¿Me va?' : 'Buscando tu producto')),
     h('div', { class: 'grow center' }, img ? h('div', { class: 'shotbox' }, img, h('i', { class: 'scan' })) : mark('lg on-voice pulse'), line),
     h('div', { class: 'stack' }, btn('Cancelar', onCancel, 'line on-voice'))), { voice: true });
-  const ph = ['Leyendo los ingredientes…', 'Buscando los activos…', 'Mirando si va con tu piel…', 'Comparando con tu rutina…'];
-  (async () => { let k = 0; while (scr.isConnected && !scr.dataset.done) { await typeInto(line, ph[k % ph.length], { speed: 22, skip: line }); await sleep(1200); k++; } })();
+  scr._ph = ['Leyendo los ingredientes…', 'Buscando los activos…', 'Mirando si va con tu piel…', 'Comparando con tu rutina…'];
+  (async () => {
+    let k = 0, cur = scr._ph;
+    while (scr.isConnected && !scr.dataset.done) {
+      if (scr._ph !== cur) { cur = scr._ph; k = 0; }
+      await typeInto(line, cur[k % cur.length], { speed: 22, skip: line }); await sleep(1200); k++;
+    }
+  })();
   return scr;
 }
 function errorScreen(mode, msg, retry = true) {
@@ -3048,6 +3060,9 @@ async function aiPhotoJSON(files, signal) {
   if (AI.bridge) { const imgs = await Promise.all(files.map(prepImage)); if (signal && signal.aborted) throw { code: 'cancelled' }; return bridgeCall({ modo: 'foto', imagenes: imgs }, signal); }
   return AI.sample.json(PHOTO_PROMPT(files.length), { images: files, signal, modelTier: 'default' });
 }
+function aiInciJSON(r, signal) {
+  return bridgeCall({ modo: 'inci', marca: r.brand || '', nombre: r.name || '' }, signal);
+}
 function aiTextJSON(q, signal) {
   if (AI.bridge) return bridgeCall({ modo: 'texto', q: String(q).slice(0, 120) }, signal);
   return AI.sample.json(TEXT_PROMPT(q), { signal, modelTier: 'default' });
@@ -3057,17 +3072,35 @@ function analyzeFlow(mode, files, onDone) {
   const ctl = new AbortController();
   const scr = thinkingScreen(mode, files[0], () => { ctl.abort(); backTo(mode); });
   aiPhotoJSON(files, ctl.signal).then(j => {
-    scr.dataset.done = '1'; if (!scr.isConnected) return;
+    if (!scr.isConnected) { scr.dataset.done = '1'; return; }
     const r = cleanAI(j);
-    if (!r.found) { errorScreen(mode, 'No consigo ver qué producto es. Prueba con otra foto, de frente y con buena luz.'); return; }
-    if (r.needsIngredients && files.length === 1) { askIngredients(mode, files, r, onDone); return; }
-    finishFound(mode, r, onDone);
+    if (!r.found) { scr.dataset.done = '1'; errorScreen(mode, 'No consigo ver qué producto es. Prueba con otra foto, de frente y con buena luz.'); return; }
+    // Sin la lista de ingredientes en la foto: primero nuestro catálogo, luego internet y, si no aparece, la foto de los ingredientes.
+    if (r.needsIngredients && files.length === 1 && !catalogMatch(r.brand, r.name)) {
+      if (AI.bridge) { searchIngredients(mode, files, r, onDone, scr, ctl); return; }
+      scr.dataset.done = '1'; askIngredients(mode, files, r, onDone); return;
+    }
+    scr.dataset.done = '1'; finishFound(mode, r, onDone);
   }, e => { scr.dataset.done = '1'; if (e && e.code === 'cancelled') return; if (scr.isConnected) errorScreen(mode, aiErr(e), !AI_STOP.has(e && e.code)); });
 }
-function askIngredients(mode, files, r, onDone) {
+function searchIngredients(mode, files, r, onDone, scr, ctl) {
+  const nombre = [r.brand, r.name].filter(Boolean).join(' ');
+  scr._ph = [`Es ${nombre}.`, 'Busco su lista de ingredientes en internet…', 'Miro la web de la marca y de farmacias…', 'Leyendo los ingredientes…'];
+  aiInciJSON(r, ctl.signal).then(j => {
+    scr.dataset.done = '1'; if (!scr.isConnected) return;
+    const r2 = cleanAI(j);
+    if (!r2.found || r2.needsIngredients) { askIngredients(mode, files, r, onDone, true); return; }
+    r2.brand = r2.brand || r.brand; r2.name = r2.name || r.name;
+    finishFound(mode, r2, onDone);
+  }, e => { scr.dataset.done = '1'; if (e && e.code === 'cancelled') return; if (scr.isConnected) askIngredients(mode, files, r, onDone, true); });
+}
+function askIngredients(mode, files, r, onDone, searched) {
+  const nombre = `${r.brand ? r.brand + ' ' : ''}${r.name}`;
+  const say = searched ? `Es ${nombre}, pero no he encontrado su lista de ingredientes. ¿Me haces una foto? Suele estar detrás, en letra pequeña.`
+    : `Creo que es ${nombre}. ¿Me haces otra foto a la lista de ingredientes? Suele estar detrás, en letra pequeña.`;
   show(() => h('div', { class: 'v-center' },
     h('div', { class: 'top' }, iconBtn('close', 'Salir', () => backTo(mode), 'glass'), h('span')),
-    h('div', { class: 'grow' }, mark('lg on-voice'), typed('h1', 'say', `Creo que es ${r.brand ? r.brand + ' ' : ''}${r.name}. ¿Me haces otra foto a la lista de ingredientes? Suele estar detrás, en letra pequeña.`)),
+    h('div', { class: 'grow' }, mark('lg on-voice'), typed('h1', 'say', say)),
     h('div', { class: 'stack' }, btn([icon('camera'), 'Hacer la foto'], () => pickImage(f => analyzeFlow(mode, [files[0], f], onDone)), 'white'),
       btn('Seguir sin ella', () => finishFound(mode, r, onDone), 'line on-voice'))), { voice: true });
 }
@@ -3084,6 +3117,7 @@ function scrIsThis(p, r, mode, onDone) {
     h('h1', null, '¿Es este?'),
     h('div', { class: 'card' }, h('div', { class: 'ph' }, tile(p, 'lg'), h('div', null, h('div', { class: 'brand' }, p.b), h('h2', null, p.n), h('div', { class: 'mut s' }, (CATS[p.c] || CATS.otro).n))),
       h('h3', null, 'Lo que lleva'), actChips(p), h('p', { class: 'fine' }, flagTxt(p)),
+      p.fuente ? h('p', { class: 'fine' }, `Ingredientes sacados de ${p.fuente}.`) : null,
       h('div', { class: 'row between mt' }, h('b', null, '¿Va con tu piel?'), labChip(a.st)), h('p', { class: 's' }, a.why[0]),
       p.review ? h('p', { class: 'chip g' }, 'Añadido por rutinistas · en revisión') : null,
       r && r.conf && r.conf < 0.5 ? h('p', { class: 'fine' }, 'No estoy del todo segura: revisa que sea el tuyo.') : null),
@@ -3096,6 +3130,7 @@ function aiFind(q, from, onDone) {
   const mode = S.stage === 'shelf' ? 'shelf' : 'add';
   const ctl = new AbortController();
   const scr = thinkingScreen(mode, null, () => { ctl.abort(); backTo(mode); });
+  if (AI.bridge) scr._ph = [`Buscando «${String(q).slice(0, 40)}»…`, 'Miro la web de la marca y de farmacias…', 'Leyendo los ingredientes…', 'Mirando si va con tu piel…'];
   aiTextJSON(q, ctl.signal).then(j => {
     scr.dataset.done = '1'; if (!scr.isConnected) return;
     const r = cleanAI(j);
