@@ -1,8 +1,8 @@
 // Rutinista · puente entre la app y Claude (Cloudflare Worker)
 //
-// Se instala con el botón «Deploy to Cloudflare» del README de esta carpeta. Al desplegar, Cloudflare pide:
+// Se instala con el botón «Deploy to Cloudflare» del README de esta carpeta, que crea solo el espacio KV
+// (binding «KV») para el catálogo compartido y los límites diarios. Después, en Settings → Variables and Secrets:
 //   ANTHROPIC_API_KEY  (secreto)  tu clave de la API de Claude. Nunca va en el código ni en el repositorio.
-// y crea solo el espacio KV (binding «KV») para el catálogo compartido y los límites diarios.
 // Opcionales (Settings → Variables and Secrets): ORIGEN (webs que pueden usarlo, separadas por comas),
 //   LIMITE_DIA (análisis por persona y día, 20), LIMITE_TOTAL (análisis al día entre todos, 150),
 //   MODELO (claude-sonnet-5-5), WORKSPACE_ID (solo si la clave no es de un espacio de trabajo).

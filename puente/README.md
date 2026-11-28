@@ -11,6 +11,6 @@ Este puente deja que la app use Claude (análisis con foto, «¿Me va?» con fot
 - Como mucho, 20 análisis al día por persona y 150 al día entre todos.
 - Las instrucciones para Claude están dentro del puente, así que no sirve para usar Claude para otras cosas.
 
-## Al desplegar
+## Después de desplegar
 
-Cloudflare te pide `ANTHROPIC_API_KEY`: pega ahí tu clave (empieza por `sk-ant-`). El espacio `KV` lo crea solo.
+El espacio `KV` lo crea solo el botón. Luego, en Cloudflare, abre el Worker → Settings → Variables and Secrets → Add, elige el tipo Secret, ponle de nombre `ANTHROPIC_API_KEY`, pega tu clave (empieza por `sk-ant-`) y toca Deploy.
